@@ -24,11 +24,17 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    tag: "v1.13.0",
+    date: "2026-12-29",
+    title: "bring your own document",
+    summary: "The chunking module explained what a splitter does to a document; the new Sandbox does it to yours. Paste text, pick one of three strategies, drag size and overlap, and the real boundaries are painted back onto your own words without anything leaving the browser. A second step ranks those chunks with simple word-hash vectors, labelled illustrative rather than passed off as a learned model, so you can watch a synonym search fail and see why embeddings exist.",
+    isLatest: true,
+  },
+  {
     tag: "v1.12.0",
     date: "2026-08-28",
     title: "the module pages learn to be read",
     summary: "A term in the prose now explains itself where it stands, out of the same glossary the glossary page renders, so nobody has to leave a paragraph to find out what a reranker is. Every heading gained a shareable link, the checkpoint quiz shrank to a width you can actually scan and now marks itself in order and takes you to what you got wrong, phones finally get section navigation on pages that run seven screens deep, and the module graph is drawn rather than only listed — twelve modules on a spine, with the one you are reading and its dependencies picked out.",
-    isLatest: true,
   },
   {
     tag: "v1.11.0",
