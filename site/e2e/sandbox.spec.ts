@@ -107,6 +107,7 @@ test('cosine ranking is real, and the synonym failure is stated rather than hidd
   await page.locator('#sb-query').fill('administrator');
   await expect(page.locator('[data-sb-ranked] > li').first().locator('.sb-chunk-head')).toContainText('COSINE 0.');
   await expect(page.locator('[data-sb-vec-live]')).toContainText(/Top match for "administrator"/);
+  await expect(page.locator('[data-sb-ranked] > li').first().locator('.sb-chunk-head')).not.toContainText('NO SHARED WORD');
 
   // A word that appears nowhere can still score, because words share buckets.
   // The page has to call that a collision, never a match.
