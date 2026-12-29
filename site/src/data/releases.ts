@@ -24,11 +24,17 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    tag: "v1.13.1",
+    date: "2026-12-29",
+    title: "the dependency backlog, cleared again",
+    summary: "Ten waiting dependency updates land together, tested as one set rather than ten: Astro 7.3, the React and sitemap integrations, the 3D renderer, and the test tooling including a major step to Vitest 5. They had piled up because Dependabot changed how it titles its pull requests and the auto-merge check stopped recognising them, so that check now reads both styles.",
+    isLatest: true,
+  },
+  {
     tag: "v1.13.0",
     date: "2026-12-29",
     title: "bring your own document",
     summary: "The chunking module explained what a splitter does to a document; the new Sandbox does it to yours. Paste text, pick one of three strategies, drag size and overlap, and the real boundaries are painted back onto your own words without anything leaving the browser. A second step ranks those chunks with simple word-hash vectors, labelled illustrative rather than passed off as a learned model, so you can watch a synonym search fail and see why embeddings exist.",
-    isLatest: true,
   },
   {
     tag: "v1.12.0",
