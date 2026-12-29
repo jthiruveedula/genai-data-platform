@@ -3,8 +3,8 @@
  * /sandbox/ — the hero pipeline, run against the visitor's own document.
  *
  * Everything on this page is computed in the browser: no backend, no API key,
- * no network call. The chunking is the real thing (src/lib/chunking.ts, the
- * three strategies Module 15 teaches); the vector step is a hashing
+ * no network call. The chunking is the real thing (src/lib/chunking.ts:
+ * Module 15's fixed-size and recursive, plus sentence-boundary); the vector step is a hashing
  * vectoriser, labelled as illustrative in the copy below rather than dressed
  * up as a production embedding.
  *
@@ -60,8 +60,8 @@ const nf = (n: number) => n.toLocaleString("en-US");
       <h1>Run it against your own document.</h1>
       <p class="sb-intro">
         The homepage shows a document travelling through a pipeline. This page hands you the first two stages of that
-        pipeline and lets you point them at your own text. The chunking below is real — the same three strategies
-        Module 15 teaches, executed on what is in the box, with the boundaries painted back onto your own words. No
+        pipeline and lets you point them at your own text. The chunking below is real — fixed-size and recursive
+        splitting from Module 15, plus sentence-boundary, executed on what is in the box, with the boundaries painted back onto your own words. No
         upload, no backend, no key: close the tab and nothing you pasted ever left the machine.
       </p>
     </header>
@@ -241,8 +241,8 @@ const nf = (n: number) => n.toLocaleString("en-US");
         </p>
         <p>
           What it is good for is the mechanism, and the failure. Search for a word that appears in your text and the
-          ranking is sensible. Search for a synonym that does not appear and it collapses to zero. That collapse is
-          the entire reason <a href={`${base}modules/20-embeddings/`}>Module 20</a> reaches for a learned model
+          ranking is sensible. Search for a synonym that does not appear and the ranking stops meaning anything:
+          the scores are zero, or noise from unrelated words hashed into the same bucket. That failure is the entire reason <a href={`${base}modules/20-embeddings/`}>Module 20</a> reaches for a learned model
           instead of counting words.
         </p>
       </div>
@@ -260,7 +260,8 @@ const nf = (n: number) => n.toLocaleString("en-US");
         </div>
         <p class="sb-footnote">
           Ranked by cosine similarity against the {VECTOR_DIMS}-dimension vectors below. Try a word from your text,
-          then try a synonym of it.
+          then try a synonym of it. A chunk marked NO SHARED WORD scored only because different words landed in the
+          same bucket.
         </p>
         <ol class="sb-chunks sb-ranked" data-sb-ranked></ol>
         <p class="sb-sr-only" aria-live="polite" data-sb-vec-live></p>
@@ -272,7 +273,7 @@ const nf = (n: number) => n.toLocaleString("en-US");
       <p>
         Chunks and vectors are stages two and three of a ten-stage lifecycle. <a href={`${base}modules/15-chunking/`}
           >Module 15</a
-        > covers the strategies above along with parent-document and sentence-window retrieval;
+        > covers fixed-size and recursive splitting along with parent-document and sentence-window retrieval;
         <a href={`${base}modules/20-embeddings/`}>Module 20</a> covers picking a real embedding model, dimensionality
         and quantisation, and what the vector index has to store beyond the vector itself. The
         <a href={`${base}calculator/`}>cost console</a> prices the embedding of a corpus the size of yours.
@@ -284,7 +285,7 @@ const nf = (n: number) => n.toLocaleString("en-US");
 <script>
   import { chunkText, countWords, duplicatedChars, estimateTokens, overlaySegments, type Strategy } from "../lib/chunking";
   import { SANDBOX_DOCS } from "../data/sandboxDocs";
-  import { cosine, nonZeroCount, vectorize, VECTOR_DIMS } from "../lib/hashvector";
+  import { cosine, describeRanking, nonZeroCount, sharesWord, vectorize, VECTOR_DIMS } from "../lib/hashvector";
 
   const nf = (n: number) => n.toLocaleString("en-US");
 
@@ -416,7 +417,9 @@ const nf = (n: number) => n.toLocaleString("en-US");
           head.textContent =
             r.score === null
               ? `CHUNK ${r.i + 1} · ${VECTOR_DIMS}-DIM UNIT VECTOR · ${nonZeroCount(r.vec)} NON-ZERO`
-              : `CHUNK ${r.i + 1} · COSINE ${r.score.toFixed(4)} · ${nonZeroCount(r.vec)} NON-ZERO`;
+              : `CHUNK ${r.i + 1} · COSINE ${r.score.toFixed(4)} · ${nonZeroCount(r.vec)} NON-ZERO${
+                  r.score !== 0 && !sharesWord(query, r.text) ? " · NO SHARED WORD" : ""
+                }`;
           li.appendChild(head);
           li.appendChild(strip(r.vec));
           li.appendChild(el("p", "sb-chunk-text mono", r.text));
@@ -428,11 +431,10 @@ const nf = (n: number) => n.toLocaleString("en-US");
         vecLiveEl.textContent = `${chunks.length} chunks vectorised into ${VECTOR_DIMS} dimensions each.`;
         return;
       }
-      const best = scored[0];
-      vecLiveEl.textContent =
-        best && (best.score ?? 0) > 0
-          ? `Top match for "${query}": chunk ${best.i + 1}, cosine ${best.score!.toFixed(4)}.`
-          : `No chunk shares a word with "${query}" — every cosine is zero. A learned embedding model would still find the related chunk; a word-counting one cannot.`;
+      vecLiveEl.textContent = describeRanking(
+        query,
+        scored.map((r) => ({ i: r.i, text: r.text, score: r.score ?? 0 })),
+      );
     }
 
     let renderTimer: ReturnType<typeof setTimeout> | undefined;

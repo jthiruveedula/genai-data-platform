@@ -108,10 +108,11 @@ test('cosine ranking is real, and the synonym failure is stated rather than hidd
   await expect(page.locator('[data-sb-ranked] > li').first().locator('.sb-chunk-head')).toContainText('COSINE 0.');
   await expect(page.locator('[data-sb-vec-live]')).toContainText(/Top match for "administrator"/);
 
-  // A word that appears nowhere collapses every cosine to zero, and the page
-  // says so instead of showing a plausible-looking number.
-  await page.locator('#sb-query').fill('zzzznonexistentword');
-  await expect(page.locator('[data-sb-vec-live]')).toContainText(/every cosine is zero/);
+  // A word that appears nowhere can still score, because words share buckets.
+  // The page has to call that a collision, never a match.
+  await page.locator('#sb-query').fill('banana');
+  await expect(page.locator('[data-sb-vec-live]')).toContainText(/No chunk shares a word with "banana".*hash collisions/);
+  await expect(page.locator('[data-sb-ranked] > li').first().locator('.sb-chunk-head')).toContainText('NO SHARED WORD');
 });
 
 test('every control is reachable and operable from the keyboard', async ({ page }) => {
