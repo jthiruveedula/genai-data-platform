@@ -20,8 +20,6 @@ export interface Release {
   /** One or two sentences on what it changed and why. Authored, not generated. */
   summary: string;
   isLatest?: boolean;
-  /** Entry written before its tag exists; links to the releases list until then. */
-  pending?: boolean;
 }
 
 export const RELEASES: Release[] = [
@@ -31,7 +29,6 @@ export const RELEASES: Release[] = [
     title: "bring your own document",
     summary: "The chunking module explained what a splitter does to a document; the new Sandbox does it to yours. Paste text, pick one of three strategies, drag size and overlap, and the real boundaries are painted back onto your own words without anything leaving the browser. A second step ranks those chunks with simple word-hash vectors, labelled illustrative rather than passed off as a learned model, so you can watch a synonym search fail and see why embeddings exist.",
     isLatest: true,
-    pending: true,
   },
   {
     tag: "v1.12.0",
