@@ -15,11 +15,12 @@ if [ "$login" != "app/dependabot" ] && [ "$login" != "dependabot[bot]" ]; then
 fi
 
 # Dependabot's title is the version source of truth:
-# "Bump astro from 7.1.3 to 7.1.6 in /site". Anything that doesn't match that
+# "Bump astro from 7.1.3 to 7.1.6 in /site", or the same behind a
+# "chore(deps): " / "chore(deps-dev): " prefix. Anything that doesn't match that
 # shape — notably a grouped "Bump the lighthouse-ci group with 3 updates" —
 # is left for a human on purpose, as is any major bump. Only a same-major
 # patch/minor bump merges itself.
-versions=$(sed -n 's/^Bump .* from \([0-9][^ ]*\) to \([0-9][^ ]*\).*/\1 \2/p' <<<"$title")
+versions=$(sed -nE 's/^(chore\(deps(-dev)?\): )?[Bb]ump .* from ([0-9][^ ]*) to ([0-9][^ ]*).*/\3 \4/p' <<<"$title")
 if [ -z "$versions" ]; then
   echo "skip: no single from/to pair in \"$title\""
   exit 0

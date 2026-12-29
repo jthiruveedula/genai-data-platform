@@ -25,7 +25,11 @@ check merge  dependabot[bot] "Bump storybook from 10.5.5 to 10.5.6 in /site"
 # minor here, which matches how the caret ranges in site/package.json resolve.
 check merge  app/dependabot "Bump three from 0.185.1 to 0.186.0 in /site"
 
+check merge  app/dependabot "chore(deps): bump astro from 7.2.4 to 7.3.2 in /site"
+check merge  app/dependabot "chore(deps-dev): bump @playwright/test from 1.62.1 to 1.63.0 in /site"
+
 check skip   app/dependabot "Bump actions/cache from 4 to 6"
+check skip   app/dependabot "chore(deps-dev): bump vitest from 4.1.11 to 5.0.0 in /site"
 check skip   app/dependabot "Bump actions/setup-python from 6 to 7"
 check skip   app/dependabot "Bump astro from 7.1.3 to 8.0.0 in /site"
 check skip   app/dependabot "Bump the lighthouse-ci group with 3 updates"
