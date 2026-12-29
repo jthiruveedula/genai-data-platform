@@ -9,7 +9,8 @@
  * "automobile" are as unrelated to it as "car" and "Tuesday".
  *
  * That gap is the point. The sandbox labels this as illustrative and invites
- * the visitor to search for a synonym and watch the ranking collapse, which is
+ * the visitor to search for a synonym and watch the ranking stop meaning
+ * anything (zero, or noise from unrelated words that share a bucket), which is
  * the whole reason Module 20 reaches for a learned embedding model instead.
  * Presenting this as a production embedding would be exactly the unsourced
  * claim `validation/sources.yaml` exists to keep off this site.
@@ -62,4 +63,42 @@ export function cosine(a: number[], b: number[]): number {
 /** How many dimensions actually carry signal — the sparsity the strip shows. */
 export function nonZeroCount(v: number[]): number {
   return v.reduce((n, x) => (x !== 0 ? n + 1 : n), 0);
+}
+
+/**
+ * Whether two texts have a word in common. A non-zero cosine does not prove
+ * it: with only `VECTOR_DIMS` buckets, unrelated words regularly collide.
+ */
+export function sharesWord(a: string, b: string): boolean {
+  const words = new Set(tokenize(a));
+  return tokenize(b).some((t) => words.has(t));
+}
+
+export interface RankedChunk {
+  /** Zero-based position in the document. */
+  i: number;
+  text: string;
+  score: number;
+}
+
+/**
+ * Describe a ranking (highest score first) without calling a hash collision a
+ * match: the top chunk is a match only if it contains a word from the query.
+ */
+export function describeRanking(query: string, ranked: RankedChunk[]): string {
+  if (ranked.length === 0) return "No chunks to search — the document is empty.";
+  if (tokenize(query).length === 0) return `"${query}" contains no words to search for.`;
+
+  const best = ranked[0];
+  const sharing = ranked.filter((r) => sharesWord(query, r.text));
+  if (sharing.length === 0) {
+    const scores = ranked.some((r) => r.score !== 0)
+      ? "the non-zero cosines are hash collisions, different words landing in the same bucket"
+      : "every cosine is zero";
+    return `No chunk shares a word with "${query}" — ${scores}. A learned embedding model could still find a related chunk; a word-counting one cannot.`;
+  }
+  if (sharing[0] === best && best.score > 0) {
+    return `Top match for "${query}": chunk ${best.i + 1}, cosine ${best.score.toFixed(4)}.`;
+  }
+  return `Chunk ${sharing[0].i + 1} shares a word with "${query}", but hash collisions distort its score (cosine ${sharing[0].score.toFixed(4)}), so this ranking is not reliable.`;
 }

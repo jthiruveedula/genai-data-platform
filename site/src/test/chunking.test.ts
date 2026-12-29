@@ -8,7 +8,7 @@ import {
   overlaySegments,
   type Strategy,
 } from '../lib/chunking';
-import { cosine, nonZeroCount, tokenize, vectorize, VECTOR_DIMS } from '../lib/hashvector';
+import { cosine, describeRanking, nonZeroCount, sharesWord, tokenize, vectorize, VECTOR_DIMS } from '../lib/hashvector';
 import { SANDBOX_DOCS, SANDBOX_DEFAULTS } from '../data/sandboxDocs';
 
 // The /sandbox/ page claims the chunking it renders is real. That claim is only
@@ -328,6 +328,44 @@ describe('hashing vectoriser', () => {
       cosine(chunk, vectorize('the automobile was repaired')),
     );
     expect(cosine(vectorize('car'), vectorize('automobile'))).toBe(0);
+  });
+});
+
+describe('ranking message', () => {
+  const rank = (query: string, texts: string[]) =>
+    texts
+      .map((text, i) => ({ i, text, score: cosine(vectorize(query), vectorize(text)) }))
+      .sort((a, b) => b.score - a.score);
+  const policy = chunkText(SANDBOX_DOCS[0].text, SANDBOX_DEFAULTS).map((c) => c.text);
+
+  it('names a top match only when that chunk contains a query word', () => {
+    expect(describeRanking('administrator', rank('administrator', policy))).toMatch(/^Top match for "administrator"/);
+  });
+
+  it.each(['xylophone', 'banana', 'giraffe'])('calls out hash collisions for the absent word "%s"', (word) => {
+    const ranked = rank(word, policy);
+    expect(policy.some((t) => sharesWord(word, t))).toBe(false);
+    expect(ranked.some((r) => r.score !== 0)).toBe(true);
+    const message = describeRanking(word, ranked);
+    expect(message).toContain('hash collisions');
+    expect(message).not.toMatch(/Top match|every cosine is zero/);
+  });
+
+  it('says every cosine is zero only when it is', () => {
+    expect(describeRanking('car', rank('car', ['automobile']))).toContain('every cosine is zero');
+  });
+
+  it('does not hide a real match that a collision outranks or cancels', () => {
+    const message = describeRanking('alpha', [
+      { i: 0, text: 'unrelated', score: 0.5 },
+      { i: 1, text: 'alpha beta', score: 0 },
+    ]);
+    expect(message).toMatch(/^Chunk 2 shares a word/);
+  });
+
+  it('handles a query with no words and an empty document', () => {
+    expect(describeRanking('!!!', rank('!!!', ['some text']))).toContain('no words');
+    expect(describeRanking('word', [])).toContain('document is empty');
   });
 });
 
