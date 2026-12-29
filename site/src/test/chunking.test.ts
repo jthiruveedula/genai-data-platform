@@ -290,6 +290,16 @@ describe('hashing vectoriser', () => {
     expect(tokenize('The policy renews — twice!')).toEqual(['the', 'policy', 'renews', 'twice']);
   });
 
+  it('treats possessives and quoted words as the word itself', () => {
+    expect(tokenize("the previous night's run, night’s end, the 'grace' period, don't")).toEqual([
+      'the', 'previous', 'night', 'run', 'night', 'end', 'the', 'grace', 'period', "don't",
+    ]);
+  });
+
+  it('keeps combining marks, so different words stay different', () => {
+    expect(sharesWord('की', 'का')).toBe(false);
+  });
+
   it('is deterministic: the same text always produces the same vector', () => {
     expect(vectorize('renewal premium notice')).toEqual(vectorize('renewal premium notice'));
   });
@@ -355,12 +365,29 @@ describe('ranking message', () => {
     expect(describeRanking('car', rank('car', ['automobile']))).toContain('every cosine is zero');
   });
 
-  it('does not hide a real match that a collision outranks or cancels', () => {
+  it('names the collision, and the real match below it', () => {
     const message = describeRanking('alpha', [
-      { i: 0, text: 'unrelated', score: 0.5 },
-      { i: 1, text: 'alpha beta', score: 0 },
+      { i: 0, text: 'unrelated', score: 0.35 },
+      { i: 1, text: 'alpha beta', score: 0.2 },
     ]);
-    expect(message).toMatch(/^Chunk 2 shares a word/);
+    expect(message).toMatch(/^Chunk 1 ranks first but shares no word/);
+    expect(message).toContain('chunk 2, cosine 0.2000');
+  });
+
+  it('does not call a cancelled score a top match', () => {
+    const message = describeRanking('alpha', [{ i: 0, text: 'alpha beta', score: 0 }]);
+    expect(message).toMatch(/^Chunk 1 shares a word .* hash collisions distort/);
+  });
+
+  it('says which query words the top match lacks', () => {
+    const message = describeRanking('the banana', [{ i: 0, text: 'the policy', score: 0.5 }]);
+    expect(message).toMatch(/^Top match .* It does not contain: banana\.$/);
+  });
+
+  it('finds "night" in the runbook sample, which only says "night\'s"', () => {
+    const doc = SANDBOX_DOCS.find((d) => d.text.includes("night's"))!;
+    const texts = chunkText(doc.text, SANDBOX_DEFAULTS).map((c) => c.text);
+    expect(describeRanking('night', rank('night', texts))).not.toContain('No chunk shares');
   });
 
   it('handles a query with no words and an empty document', () => {

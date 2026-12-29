@@ -29,9 +29,13 @@ function fnv1a(s: string): number {
   return h >>> 0;
 }
 
-/** Lowercased word tokens. Unicode-aware, so it is not English-only. */
+/**
+ * Lowercased word tokens. Unicode-aware (combining marks included), so it is
+ * not English-only. Possessives and closing quotes are dropped, so "night's"
+ * and "night" are the same word.
+ */
 export function tokenize(text: string): string[] {
-  return (text.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}'’]*/gu) ?? []);
+  return (text.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'’]*/gu) ?? []).map((t) => t.replace(/['’]+s?$/u, ""));
 }
 
 /**
@@ -98,7 +102,13 @@ export function describeRanking(query: string, ranked: RankedChunk[]): string {
     return `No chunk shares a word with "${query}" — ${scores}. A learned embedding model could still find a related chunk; a word-counting one cannot.`;
   }
   if (sharing[0] === best && best.score > 0) {
-    return `Top match for "${query}": chunk ${best.i + 1}, cosine ${best.score.toFixed(4)}.`;
+    const present = new Set(tokenize(best.text));
+    const missing = [...new Set(tokenize(query))].filter((t) => !present.has(t));
+    const caveat = missing.length ? ` It does not contain: ${missing.join(", ")}.` : "";
+    return `Top match for "${query}": chunk ${best.i + 1}, cosine ${best.score.toFixed(4)}.${caveat}`;
+  }
+  if (sharing[0] !== best) {
+    return `Chunk ${best.i + 1} ranks first but shares no word with "${query}" \u2014 its score is a hash collision. The highest-ranked chunk that does is chunk ${sharing[0].i + 1}, cosine ${sharing[0].score.toFixed(4)}.`;
   }
   return `Chunk ${sharing[0].i + 1} shares a word with "${query}", but hash collisions distort its score (cosine ${sharing[0].score.toFixed(4)}), so this ranking is not reliable.`;
 }

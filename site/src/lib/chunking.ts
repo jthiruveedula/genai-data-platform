@@ -1,9 +1,9 @@
 /**
  * Real chunking, executed in the browser — the engine behind /sandbox/.
  *
- * Module 15 teaches fixed-size and recursive splitting as concepts. This is
- * both as runnable code, plus sentence-boundary splitting, so the sandbox can
- * show actual boundaries over a visitor's actual text instead of an
+ * Module 15 teaches fixed-size, recursive, semantic and layout-aware splitting
+ * as concepts. This is the first two as runnable code, plus sentence-boundary
+ * splitting, so the sandbox can show actual boundaries over a visitor's actual text instead of an
  * illustration of what boundaries would look like.
  *
  * Every span is a `[start, end)` character offset into the source string,
