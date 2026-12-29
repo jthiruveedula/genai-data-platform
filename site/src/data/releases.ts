@@ -24,11 +24,17 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    tag: "v1.13.2",
+    date: "2026-12-29",
+    title: "a collision is not a match",
+    summary: "The Sandbox could call a chunk a top match for a word it never contained, because unrelated words sometimes land in the same hash bucket. It now checks for a shared word before claiming a match, names the collision when there isn't one, and marks each chunk that scored that way. It also stops crediting Module 15 with sentence-boundary splitting, which is the Sandbox's own addition.",
+    isLatest: true,
+  },
+  {
     tag: "v1.13.1",
     date: "2026-12-29",
     title: "the dependency backlog, cleared again",
     summary: "Ten waiting dependency updates land together, tested as one set rather than ten: Astro 7.3, the React and sitemap integrations, the 3D renderer, and the test tooling including a major step to Vitest 5. They had piled up because Dependabot changed how it titles its pull requests and the auto-merge check stopped recognising them, so that check now reads both styles.",
-    isLatest: true,
   },
   {
     tag: "v1.13.0",
