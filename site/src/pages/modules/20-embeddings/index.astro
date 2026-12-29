@@ -15,6 +15,7 @@ import { flavor as azure } from "../../../data/flavors/azure";
 import { flavor as oss } from "../../../data/flavors/oss";
 import { MODULES } from "../../../data/modules";
 
+const base = import.meta.env.BASE_URL;
 const moduleId = "20-embeddings";
 const entries = {
   gcp: gcp[moduleId],
@@ -49,6 +50,12 @@ const moduleData = MODULES.find((m) => m.id === moduleId)!;
     </p>
 
     <ModelMismatchDemo />
+
+    <p>
+      To see the mechanism end to end — chunk in, unit vector out, cosine ranking — the
+      <a href={`${base}sandbox/`}>sandbox</a> runs it in your browser on your own text, using an illustrative
+      hashing vectoriser rather than a learned model, and shows you exactly where that stand-in breaks down.
+    </p>
 
     <h2>Dimensionality tradeoffs: Matryoshka embeddings and quantization</h2>
     <p class="concept-comparison-lede">

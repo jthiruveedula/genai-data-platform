@@ -1,0 +1,871 @@
+---
+/**
+ * /sandbox/ — the hero pipeline, run against the visitor's own document.
+ *
+ * Everything on this page is computed in the browser: no backend, no API key,
+ * no network call. The chunking is the real thing (src/lib/chunking.ts, the
+ * three strategies Module 15 teaches); the vector step is a hashing
+ * vectoriser, labelled as illustrative in the copy below rather than dressed
+ * up as a production embedding.
+ *
+ * The default document is chunked here, at build time, with the same functions
+ * the client controller calls — so the page arrives with real content, works
+ * with JavaScript off, and shifts nothing on hydration (CLS is an error-level
+ * gate in .lighthouserc.json).
+ */
+import SiteLayout from "../layouts/SiteLayout.astro";
+import { chunkText, countWords, duplicatedChars, estimateTokens, overlaySegments } from "../lib/chunking";
+import { SANDBOX_DEFAULTS, SANDBOX_DOCS, SANDBOX_MAX_CHARS } from "../data/sandboxDocs";
+import { VECTOR_DIMS } from "../lib/hashvector";
+
+const base = import.meta.env.BASE_URL;
+
+const STRATEGIES = [
+  {
+    id: "fixed",
+    label: "Fixed-size",
+    blurb: "Cuts every N characters regardless of content. Hits the requested overlap exactly, because it is willing to cut mid-word.",
+  },
+  {
+    id: "recursive",
+    label: "Recursive",
+    blurb: "Tries paragraph, then line, then sentence, then word — the first separator that fits the budget. The practical default.",
+  },
+  {
+    id: "sentence",
+    label: "Sentence boundary",
+    blurb: "Splits on sentence terminators first, then packs whole sentences up to the budget. Never cuts mid-sentence unless one sentence is too long to fit.",
+  },
+] as const;
+
+const initialDoc = SANDBOX_DOCS.find((d) => d.id === SANDBOX_DEFAULTS.docId) ?? SANDBOX_DOCS[0];
+const initialText = initialDoc.text;
+const initialChunks = chunkText(initialText, SANDBOX_DEFAULTS);
+const initialSegments = overlaySegments(initialText, initialChunks);
+const initialDup = duplicatedChars(initialSegments);
+
+const avgTokens = Math.round(initialChunks.reduce((s, c) => s + c.tokens, 0) / initialChunks.length);
+const maxTokens = Math.max(...initialChunks.map((c) => c.tokens));
+const dupPct = Math.round((initialDup / initialText.length) * 100);
+const nf = (n: number) => n.toLocaleString("en-US");
+---
+
+<SiteLayout
+  title="Sandbox"
+  description="Paste your own document and watch it actually chunk — three strategies, live size and overlap controls, real boundaries over your real text, computed entirely in your browser."
+>
+  <article class="sb">
+    <header class="sb-hero">
+      <span class="chip mono">[ RUNS ENTIRELY IN YOUR BROWSER ]</span>
+      <h1>Run it against your own document.</h1>
+      <p class="sb-intro">
+        The homepage shows a document travelling through a pipeline. This page hands you the first two stages of that
+        pipeline and lets you point them at your own text. The chunking below is real — the same three strategies
+        Module 15 teaches, executed on what is in the box, with the boundaries painted back onto your own words. No
+        upload, no backend, no key: close the tab and nothing you pasted ever left the machine.
+      </p>
+    </header>
+
+    <section aria-labelledby="sb-doc-h">
+      <h2 id="sb-doc-h">1 — Your document</h2>
+      <p>
+        Start from one of the samples or paste your own. The three samples are deliberately three different
+        <em>shapes</em>, because shape is what decides which strategy wins.
+      </p>
+
+      <div class="sb-samples" role="group" aria-label="Load a sample document">
+        {
+          SANDBOX_DOCS.map((d) => (
+            <button
+              type="button"
+              class="sb-sample"
+              data-sb-sample={d.id}
+              aria-pressed={d.id === SANDBOX_DEFAULTS.docId ? "true" : "false"}
+            >
+              <span class="sb-sample-label">{d.label}</span>
+              <span class="sb-sample-note">{d.note}</span>
+            </button>
+          ))
+        }
+      </div>
+
+      <div class="sb-field">
+        <label for="sb-text">Document text</label>
+        <textarea
+          id="sb-text"
+          class="sb-textarea mono"
+          rows="12"
+          spellcheck="false"
+          maxlength={SANDBOX_MAX_CHARS}
+          aria-describedby="sb-doc-meter"
+          set:text={initialText}
+        />
+      </div>
+      <p class="sb-meter mono" id="sb-doc-meter" data-sb-meter>
+        {nf(initialText.length)} CHARS · {nf(countWords(initialText))} WORDS · ~{nf(estimateTokens(initialText))} TOKENS
+      </p>
+      <p class="sb-footnote">
+        The token figures on this page are an estimate from a character ratio (about four characters per token, one
+        per CJK character) — not a real BPE tokenizer. A tokenizer would be a multi-megabyte download, and it would
+        still be the wrong vocabulary for whichever model you actually run.
+      </p>
+    </section>
+
+    <section aria-labelledby="sb-chunk-h">
+      <h2 id="sb-chunk-h">2 — Chunk it</h2>
+      <p>
+        This is Module 15's curriculum, executable. Change the strategy or drag the sliders and the boundaries below
+        are recomputed against your text on the spot.
+      </p>
+
+      <fieldset class="sb-strategies">
+        <legend>Chunking strategy</legend>
+        {
+          STRATEGIES.map((s) => (
+            <div class="sb-strategy">
+              <input
+                type="radio"
+                name="sb-strategy"
+                id={`sb-strategy-${s.id}`}
+                value={s.id}
+                checked={s.id === SANDBOX_DEFAULTS.strategy}
+              />
+              <label for={`sb-strategy-${s.id}`}>
+                <span class="sb-strategy-label">{s.label}</span>
+                <span class="sb-strategy-blurb">{s.blurb}</span>
+              </label>
+            </div>
+          ))
+        }
+      </fieldset>
+
+      <div class="sb-controls">
+        <div class="sb-control">
+          <div class="sb-control-head">
+            <label for="sb-size">Chunk size (characters)</label>
+            <output for="sb-size" class="mono" data-sb-out="size">{nf(SANDBOX_DEFAULTS.size)}</output>
+          </div>
+          <input type="range" id="sb-size" min="60" max="2000" step="20" value={SANDBOX_DEFAULTS.size} />
+        </div>
+        <div class="sb-control">
+          <div class="sb-control-head">
+            <label for="sb-overlap">Overlap (characters)</label>
+            <output for="sb-overlap" class="mono" data-sb-out="overlap">{nf(SANDBOX_DEFAULTS.overlap)}</output>
+          </div>
+          <input type="range" id="sb-overlap" min="0" max="400" step="10" value={SANDBOX_DEFAULTS.overlap} />
+        </div>
+      </div>
+
+      <div class="sb-stats" role="list" aria-label="Chunking result">
+        <div class="sb-stat" role="listitem">
+          <span class="sb-stat-value mono" data-sb-stat="chunks">{nf(initialChunks.length)}</span>
+          <span class="sb-stat-label">CHUNKS</span>
+        </div>
+        <div class="sb-stat" role="listitem">
+          <span class="sb-stat-value mono" data-sb-stat="avg">{nf(avgTokens)}</span>
+          <span class="sb-stat-label">AVG TOKENS (EST)</span>
+        </div>
+        <div class="sb-stat" role="listitem">
+          <span class="sb-stat-value mono" data-sb-stat="max">{nf(maxTokens)}</span>
+          <span class="sb-stat-label">LARGEST CHUNK (EST)</span>
+        </div>
+        <div class="sb-stat" role="listitem">
+          <span class="sb-stat-value mono" data-sb-stat="dup">{dupPct}%</span>
+          <span class="sb-stat-label">TEXT STORED TWICE</span>
+        </div>
+      </div>
+      <p class="sb-footnote">
+        "Text stored twice" is what overlap actually costs you: <span class="mono" data-sb-dup-chars>{nf(initialDup)}</span>
+        of {nf(initialText.length)} characters currently belong to two chunks, and get embedded and stored twice. Note
+        what happens when you raise overlap on the structural strategies — they snap overlap to whole sentences and
+        paragraphs, so you often get less than you asked for. Only the fixed splitter hits the number exactly, because
+        only the fixed splitter will cut mid-word.
+      </p>
+
+      <h3>The boundaries, on your text</h3>
+      <p class="sb-footnote">
+        Each shade is one chunk; the outlined runs belong to two chunks at once. The numbered list underneath is the
+        same information as text, chunk by chunk.
+      </p>
+      <p class="sb-overlay" data-sb-overlay>
+        {
+          initialSegments.map((seg) => (
+            <span
+              class="sb-seg"
+              data-tint={seg.chunks.length > 0 ? String(seg.chunks[seg.chunks.length - 1] % 4) : "none"}
+              data-overlap={seg.chunks.length > 1 ? "true" : "false"}
+            >
+              {seg.text}
+            </span>
+          ))
+        }
+      </p>
+
+      <h3>The chunks</h3>
+      <ol class="sb-chunks" data-sb-chunks>
+        {
+          initialChunks.map((c, i) => (
+            <li class="sb-chunk" data-tint={String(i % 4)}>
+              <p class="sb-chunk-head mono">
+                CHUNK {i + 1} · CHARS {nf(c.start)}–{nf(c.end)} · {nf(c.end - c.start)} CHARS · ~{nf(c.tokens)} TOKENS
+              </p>
+              <p class="sb-chunk-text mono">{c.text}</p>
+            </li>
+          ))
+        }
+      </ol>
+      <p class="sb-sr-only" aria-live="polite" data-sb-live></p>
+    </section>
+
+    <section aria-labelledby="sb-embed-h">
+      <h2 id="sb-embed-h">3 — Turn the chunks into vectors</h2>
+
+      <div class="sb-honest">
+        <span class="chip chip--pending mono">[ ILLUSTRATIVE VECTORS — NOT A LEARNED MODEL ]</span>
+        <p>
+          Read this before the button. The chunking above is real: those are the exact boundaries your settings
+          produce. This step is not the real thing, and it would be easy to pretend otherwise.
+        </p>
+        <p>
+          What runs here is a <strong>hashing vectoriser</strong> — a genuine, classical technique (each word is
+          hashed into one of {VECTOR_DIMS} buckets, the counts are L2-normalised, similarity is an honest cosine).
+          The vectors are real vectors and the maths is real maths. But it is purely <em>lexical</em>: it has never
+          seen a training corpus and it knows nothing about meaning.
+        </p>
+        <p>
+          We do not ship a learned embedding model on this page. The smallest useful one is a multi-megabyte
+          download, and even then it would not be <em>your</em> model — gemini-embedding-001, Titan Text v2 and BGE
+          all produce different geometry, so a similarity score from a stand-in would be a number that looks like
+          production and isn't. That is precisely the kind of claim <a href={`${base}freshness/`}>the claim
+          registry</a> exists to keep off this site.
+        </p>
+        <p>
+          What it is good for is the mechanism, and the failure. Search for a word that appears in your text and the
+          ranking is sensible. Search for a synonym that does not appear and it collapses to zero. That collapse is
+          the entire reason <a href={`${base}modules/20-embeddings/`}>Module 20</a> reaches for a learned model
+          instead of counting words.
+        </p>
+      </div>
+
+      <p>
+        <button type="button" class="sb-btn" data-sb-vectorise aria-expanded="false" aria-controls="sb-vectors">
+          Vectorise these chunks
+        </button>
+      </p>
+
+      <div id="sb-vectors" class="sb-vectors" data-sb-vectors hidden>
+        <div class="sb-field sb-query">
+          <label for="sb-query">Search the chunks</label>
+          <input type="search" id="sb-query" class="sb-input" placeholder="notice, renewal, premium…" autocomplete="off" />
+        </div>
+        <p class="sb-footnote">
+          Ranked by cosine similarity against the {VECTOR_DIMS}-dimension vectors below. Try a word from your text,
+          then try a synonym of it.
+        </p>
+        <ol class="sb-chunks sb-ranked" data-sb-ranked></ol>
+        <p class="sb-sr-only" aria-live="polite" data-sb-vec-live></p>
+      </div>
+    </section>
+
+    <section aria-labelledby="sb-next-h">
+      <h2 id="sb-next-h">Where this goes next</h2>
+      <p>
+        Chunks and vectors are stages two and three of a ten-stage lifecycle. <a href={`${base}modules/15-chunking/`}
+          >Module 15</a
+        > covers the strategies above along with parent-document and sentence-window retrieval;
+        <a href={`${base}modules/20-embeddings/`}>Module 20</a> covers picking a real embedding model, dimensionality
+        and quantisation, and what the vector index has to store beyond the vector itself. The
+        <a href={`${base}calculator/`}>cost console</a> prices the embedding of a corpus the size of yours.
+      </p>
+    </section>
+  </article>
+</SiteLayout>
+
+<script>
+  import { chunkText, countWords, duplicatedChars, estimateTokens, overlaySegments, type Strategy } from "../lib/chunking";
+  import { SANDBOX_DOCS } from "../data/sandboxDocs";
+  import { cosine, nonZeroCount, vectorize, VECTOR_DIMS } from "../lib/hashvector";
+
+  const nf = (n: number) => n.toLocaleString("en-US");
+
+  function setup() {
+    const root = document.querySelector<HTMLElement>(".sb");
+    if (!root || root.dataset.bound === "true") return;
+    root.dataset.bound = "true";
+
+    const textEl = root.querySelector<HTMLTextAreaElement>("#sb-text")!;
+    const sizeEl = root.querySelector<HTMLInputElement>("#sb-size")!;
+    const overlapEl = root.querySelector<HTMLInputElement>("#sb-overlap")!;
+    const meterEl = root.querySelector<HTMLElement>("[data-sb-meter]")!;
+    const overlayEl = root.querySelector<HTMLElement>("[data-sb-overlay]")!;
+    const chunksEl = root.querySelector<HTMLOListElement>("[data-sb-chunks]")!;
+    const liveEl = root.querySelector<HTMLElement>("[data-sb-live]")!;
+    const dupCharsEl = root.querySelector<HTMLElement>("[data-sb-dup-chars]")!;
+    const vectoriseBtn = root.querySelector<HTMLButtonElement>("[data-sb-vectorise]")!;
+    const vectorsEl = root.querySelector<HTMLElement>("[data-sb-vectors]")!;
+    const rankedEl = root.querySelector<HTMLOListElement>("[data-sb-ranked]")!;
+    const queryEl = root.querySelector<HTMLInputElement>("#sb-query")!;
+    const vecLiveEl = root.querySelector<HTMLElement>("[data-sb-vec-live]")!;
+    const stats = new Map<string, HTMLElement>(
+      Array.from(root.querySelectorAll<HTMLElement>("[data-sb-stat]")).map((el) => [el.dataset.sbStat!, el]),
+    );
+
+    let vectorsLive = false;
+    let announceTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const strategy = (): Strategy =>
+      (root.querySelector<HTMLInputElement>('input[name="sb-strategy"]:checked')?.value as Strategy) ?? "recursive";
+
+    function el(tag: string, className: string, text?: string) {
+      const node = document.createElement(tag);
+      node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    /** One vector strip: presentational, so it is hidden from the a11y tree —
+     *  the non-zero count and the ranking beside it carry the same facts. */
+    function strip(vec: number[]) {
+      const wrap = el("span", "sb-strip");
+      wrap.setAttribute("aria-hidden", "true");
+      const peak = Math.max(...vec.map(Math.abs), 1e-6);
+      for (const v of vec) {
+        const cell = el("span", "sb-cell");
+        cell.style.opacity = String(0.08 + (Math.abs(v) / peak) * 0.92);
+        if (v < 0) cell.dataset.sign = "neg";
+        wrap.appendChild(cell);
+      }
+      return wrap;
+    }
+
+    function render() {
+      const text = textEl.value;
+      const size = Number(sizeEl.value);
+      const overlap = Number(overlapEl.value);
+
+      root.querySelector<HTMLOutputElement>('[data-sb-out="size"]')!.textContent = nf(size);
+      root.querySelector<HTMLOutputElement>('[data-sb-out="overlap"]')!.textContent = nf(overlap);
+      meterEl.textContent = `${nf(text.length)} CHARS · ${nf(countWords(text))} WORDS · ~${nf(estimateTokens(text))} TOKENS`;
+
+      const chunks = chunkText(text, { strategy: strategy(), size, overlap });
+      const segments = overlaySegments(text, chunks);
+      const dup = duplicatedChars(segments);
+
+      stats.get("chunks")!.textContent = nf(chunks.length);
+      stats.get("avg")!.textContent = chunks.length
+        ? nf(Math.round(chunks.reduce((s, c) => s + c.tokens, 0) / chunks.length))
+        : "0";
+      stats.get("max")!.textContent = chunks.length ? nf(Math.max(...chunks.map((c) => c.tokens))) : "0";
+      stats.get("dup")!.textContent = text.length ? `${Math.round((dup / text.length) * 100)}%` : "0%";
+      dupCharsEl.textContent = nf(dup);
+
+      overlayEl.replaceChildren(
+        ...segments.map((seg) => {
+          const span = el("span", "sb-seg", seg.text);
+          span.dataset.tint = seg.chunks.length ? String(seg.chunks[seg.chunks.length - 1] % 4) : "none";
+          span.dataset.overlap = seg.chunks.length > 1 ? "true" : "false";
+          return span;
+        }),
+      );
+
+      chunksEl.replaceChildren(
+        ...chunks.map((c, i) => {
+          const li = el("li", "sb-chunk");
+          li.dataset.tint = String(i % 4);
+          li.appendChild(
+            el(
+              "p",
+              "sb-chunk-head mono",
+              `CHUNK ${i + 1} · CHARS ${nf(c.start)}–${nf(c.end)} · ${nf(c.end - c.start)} CHARS · ~${nf(c.tokens)} TOKENS`,
+            ),
+          );
+          li.appendChild(el("p", "sb-chunk-text mono", c.text));
+          return li;
+        }),
+      );
+
+      // Announce once the controls settle, never once per keystroke.
+      if (announceTimer) clearTimeout(announceTimer);
+      announceTimer = setTimeout(() => {
+        liveEl.textContent = chunks.length
+          ? `${chunks.length} chunks, average ${Math.round(
+              chunks.reduce((s, c) => s + c.tokens, 0) / chunks.length,
+            )} estimated tokens, ${nf(dup)} characters stored twice.`
+          : "No chunks — the document is empty.";
+      }, 400);
+
+      if (vectorsLive) renderVectors(chunks);
+    }
+
+    function renderVectors(chunks: { text: string }[]) {
+      const query = queryEl.value.trim();
+      const qv = query ? vectorize(query) : null;
+      const rows = chunks.map((c, i) => ({
+        i,
+        text: c.text,
+        vec: vectorize(c.text),
+      }));
+      const scored = rows.map((r) => ({ ...r, score: qv ? cosine(qv, r.vec) : null }));
+      if (qv) scored.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+
+      rankedEl.replaceChildren(
+        ...scored.map((r) => {
+          const li = el("li", "sb-chunk");
+          li.dataset.tint = String(r.i % 4);
+          const head = el("p", "sb-chunk-head mono");
+          head.textContent =
+            r.score === null
+              ? `CHUNK ${r.i + 1} · ${VECTOR_DIMS}-DIM UNIT VECTOR · ${nonZeroCount(r.vec)} NON-ZERO`
+              : `CHUNK ${r.i + 1} · COSINE ${r.score.toFixed(4)} · ${nonZeroCount(r.vec)} NON-ZERO`;
+          li.appendChild(head);
+          li.appendChild(strip(r.vec));
+          li.appendChild(el("p", "sb-chunk-text mono", r.text));
+          return li;
+        }),
+      );
+
+      if (!query) {
+        vecLiveEl.textContent = `${chunks.length} chunks vectorised into ${VECTOR_DIMS} dimensions each.`;
+        return;
+      }
+      const best = scored[0];
+      vecLiveEl.textContent =
+        best && (best.score ?? 0) > 0
+          ? `Top match for "${query}": chunk ${best.i + 1}, cosine ${best.score!.toFixed(4)}.`
+          : `No chunk shares a word with "${query}" — every cosine is zero. A learned embedding model would still find the related chunk; a word-counting one cannot.`;
+    }
+
+    let renderTimer: ReturnType<typeof setTimeout> | undefined;
+    const debounced = () => {
+      if (renderTimer) clearTimeout(renderTimer);
+      renderTimer = setTimeout(render, 180);
+    };
+
+    textEl.addEventListener("input", () => {
+      root.querySelectorAll<HTMLButtonElement>("[data-sb-sample]").forEach((b) => b.setAttribute("aria-pressed", "false"));
+      debounced();
+    });
+    sizeEl.addEventListener("input", render);
+    overlapEl.addEventListener("input", render);
+    root.querySelectorAll<HTMLInputElement>('input[name="sb-strategy"]').forEach((r) => r.addEventListener("change", render));
+
+    root.querySelectorAll<HTMLButtonElement>("[data-sb-sample]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const doc = SANDBOX_DOCS.find((d) => d.id === btn.dataset.sbSample);
+        if (!doc) return;
+        textEl.value = doc.text;
+        root.querySelectorAll<HTMLButtonElement>("[data-sb-sample]").forEach((b) =>
+          b.setAttribute("aria-pressed", String(b === btn)),
+        );
+        render();
+      });
+    });
+
+    vectoriseBtn.addEventListener("click", () => {
+      vectorsLive = true;
+      vectorsEl.hidden = false;
+      vectoriseBtn.setAttribute("aria-expanded", "true");
+      vectoriseBtn.textContent = "Re-vectorise these chunks";
+      render();
+      queryEl.focus();
+    });
+
+    queryEl.addEventListener("input", () => {
+      if (!vectorsLive) return;
+      if (renderTimer) clearTimeout(renderTimer);
+      renderTimer = setTimeout(render, 180);
+    });
+
+    // The server already rendered the default state with these same functions,
+    // so there is nothing to paint on load — and nothing to shift.
+  }
+
+  setup();
+  document.addEventListener("astro:page-load", setup);
+</script>
+
+<style>
+  .sb-hero {
+    padding-bottom: 1.5rem;
+    margin-bottom: 0.5rem;
+    border-bottom: 2px solid var(--border);
+  }
+
+  .sb-hero h1 {
+    margin: 0.85rem 0;
+  }
+
+  .sb-intro {
+    max-width: 68ch;
+    margin: 0;
+    color: var(--text-secondary);
+  }
+
+  .sb-footnote {
+    max-width: 72ch;
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+
+  /* — sample picker — */
+  .sb-samples {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: 12px;
+    margin: 0 0 24px;
+  }
+
+  .sb-sample {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    text-align: left;
+    padding: 12px 14px;
+    min-height: 44px;
+    background: transparent;
+    border: 2px solid var(--border);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .sb-sample[aria-pressed="true"] {
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: var(--color-bg);
+  }
+
+  .sb-sample-label {
+    font-weight: 700;
+    font-size: 14px;
+  }
+
+  .sb-sample-note {
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--text-secondary);
+  }
+
+  .sb-sample[aria-pressed="true"] .sb-sample-note {
+    color: var(--color-bg);
+  }
+
+  /* — fields — */
+  .sb-field > label {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  .sb-textarea,
+  .sb-input {
+    display: block;
+    width: 100%;
+    padding: 12px;
+    background: var(--color-bg);
+    border: 2px solid var(--border);
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.6;
+    resize: vertical;
+  }
+
+  .sb-meter {
+    margin: 10px 0 4px;
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    color: var(--text-secondary);
+  }
+
+  /* — strategy radios — */
+  .sb-strategies {
+    display: grid;
+    gap: 10px;
+    margin: 0 0 24px;
+    padding: 16px;
+    border: 2px solid var(--border);
+  }
+
+  .sb-strategies legend {
+    padding: 0 8px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  .sb-strategy {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 10px;
+    align-items: start;
+  }
+
+  .sb-strategy input {
+    width: 18px;
+    height: 18px;
+    margin: 2px 0 0;
+    accent-color: var(--color-accent);
+  }
+
+  .sb-strategy label {
+    display: block;
+    cursor: pointer;
+  }
+
+  .sb-strategy-label {
+    display: block;
+    font-weight: 700;
+    font-size: 14px;
+  }
+
+  .sb-strategy-blurb {
+    display: block;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--text-secondary);
+  }
+
+  /* — sliders — */
+  .sb-controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: 12px 28px;
+    margin-bottom: 24px;
+  }
+
+  .sb-control-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+  }
+
+  .sb-control-head label {
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  .sb-control-head output {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sb-control input[type="range"] {
+    width: 100%;
+    height: 44px;
+    margin: 0;
+    accent-color: var(--color-accent);
+    cursor: pointer;
+  }
+
+  /* — stats — */
+  .sb-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(50% - 6px, 9rem), 1fr));
+    gap: 16px;
+    padding: 16px 0;
+    margin-bottom: 12px;
+    border-top: 2px solid var(--border);
+    border-bottom: 2px solid var(--border);
+  }
+
+  .sb-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .sb-stat-value {
+    font-size: clamp(22px, 4vw, 30px);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+
+  .sb-stat-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+  }
+
+  /* — the overlay — */
+  .sb-overlay {
+    max-width: none;
+    padding: 16px;
+    border: 2px solid var(--border);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 2.05;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+  }
+
+  .sb-seg {
+    padding: 3px 1px;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+
+  /* Four tints, cycled — enough to read a boundary without inventing a second
+     colour. Kept light so the ink stays at full contrast on top. */
+  .sb-seg[data-tint="0"] {
+    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  }
+
+  .sb-seg[data-tint="1"] {
+    background: color-mix(in srgb, var(--color-text) 9%, transparent);
+  }
+
+  .sb-seg[data-tint="2"] {
+    background: color-mix(in srgb, var(--color-accent) 20%, transparent);
+  }
+
+  .sb-seg[data-tint="3"] {
+    background: color-mix(in srgb, var(--color-text) 18%, transparent);
+  }
+
+  .sb-seg[data-overlap="true"] {
+    box-shadow: inset 0 0 0 1px var(--color-accent);
+    font-weight: 700;
+  }
+
+  /* — chunk list — */
+  .sb-chunks {
+    list-style: none;
+    max-width: none;
+    margin: 0 0 12px;
+    padding: 0;
+    display: grid;
+    gap: 12px;
+  }
+
+  .sb-chunk {
+    padding: 12px 14px;
+    border: 2px solid var(--border);
+    border-left-width: 8px;
+  }
+
+  .sb-chunk[data-tint="0"] {
+    border-left-color: var(--color-accent);
+  }
+
+  .sb-chunk[data-tint="1"] {
+    border-left-color: var(--color-neutral-500);
+  }
+
+  .sb-chunk[data-tint="2"] {
+    border-left-color: var(--color-accent-700);
+  }
+
+  .sb-chunk[data-tint="3"] {
+    border-left-color: var(--color-neutral-800);
+  }
+
+  .sb-chunk-head {
+    margin: 0 0 6px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--text-secondary);
+  }
+
+  .sb-chunk-text {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+  }
+
+  /* — the honest panel — */
+  .sb-honest {
+    padding: 18px;
+    margin: 0 0 24px;
+    border: 2px solid var(--border);
+    border-top-width: 8px;
+    border-top-color: var(--color-accent);
+  }
+
+  .sb-honest p {
+    max-width: 68ch;
+    font-size: 14px;
+  }
+
+  .sb-honest p:last-child {
+    margin-bottom: 0;
+  }
+
+  .sb-honest .chip {
+    margin-bottom: 12px;
+  }
+
+  /* — button — */
+  .sb-btn {
+    min-height: 44px;
+    padding: 10px 18px;
+    background: var(--color-accent);
+    border: 2px solid var(--color-accent);
+    color: var(--color-bg);
+    font-family: var(--font-heading);
+    font-weight: 800;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  .sb-btn:hover {
+    background: var(--color-accent-600);
+    border-color: var(--color-accent-600);
+  }
+
+  /* — vectors — */
+  .sb-query {
+    max-width: 26rem;
+    margin-bottom: 8px;
+  }
+
+  .sb-strip {
+    display: flex;
+    gap: 1px;
+    height: 22px;
+    margin: 0 0 8px;
+  }
+
+  .sb-cell {
+    flex: 1 1 0;
+    min-width: 1px;
+    background: var(--color-accent);
+  }
+
+  .sb-cell[data-sign="neg"] {
+    background: var(--color-text);
+  }
+
+  .sb-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  @media (max-width: 480px) {
+    .sb-overlay {
+      line-height: 1.9;
+      padding: 12px;
+    }
+
+    .sb-chunk {
+      border-left-width: 6px;
+    }
+  }
+</style>
