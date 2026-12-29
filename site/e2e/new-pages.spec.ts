@@ -145,7 +145,7 @@ test('the vector-space scene stays in normal flow after hydration and does not o
 // test suite can't catch, so pin the widths Hallmark's own mobile floor
 // requires (320/375/414/768) rather than relying on the project default.
 const MOBILE_WIDTHS = [320, 375, 414, 768];
-const KEY_PAGES = ['', 'modules/00-foundations/', 'matrix/', 'calculator/', 'freshness/', 'paths/beginner/'];
+const KEY_PAGES = ['', 'modules/00-foundations/', 'matrix/', 'calculator/', 'sandbox/', 'freshness/', 'paths/beginner/'];
 
 for (const width of MOBILE_WIDTHS) {
   for (const path of KEY_PAGES) {

@@ -18,6 +18,7 @@ const KEY_PAGES = [
   'freshness/',
   'paths/beginner/',
   'calculator/',
+  'sandbox/',
   'world/',
   'changelog/',
   'this-page-does-not-exist/',
