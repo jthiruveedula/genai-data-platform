@@ -39,7 +39,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.12.1",
-    "@lhci/cli": "^0.15.1",
+    "@lhci/cli": "^0.18.0",
     "@playwright/test": "^1.63.0",
     "@storybook-astro/framework": "^1.11.0",
     "@storybook/builder-vite": "^10.5.5",
